@@ -9,13 +9,15 @@ back the same way. The encryption itself is not implemented here, it comes from 
 example, it is **not** published as a NuGet package: no `GeneratePackageOnBuild`, no push script,
 no installer. Consumers copy the classes or reference the project.
 
-One solution `src/AesCryptFromStreamExample.sln` with exactly two projects:
+One solution `src/AesCryptFromStreamExample.sln` with exactly three projects:
 
 - `src/AesCryptFromStreamExample/AesCryptFromStreamExample.csproj`, `OutputType` `Library`, the
   actual code.
 - `src/AesCryptFromStreamExampleUsage/AesCryptFromStreamExampleUsage.csproj`, `OutputType`
   `WinExe`, `StartupObject` `AesCryptFromStreamExampleUsage.Program`, a demo that encrypts two
   `DbConnection` objects to `Test.txt.aes` and decrypts them again.
+- `src/AesCryptFromStreamExample.Tests/AesCryptFromStreamExample.Tests.csproj`, MSTest, added in
+  version 1.0.9.0.
 
 Layout inside `src/AesCryptFromStreamExample`:
 
@@ -30,6 +32,21 @@ Layout inside `src/AesCryptFromStreamExample`:
 
 `src/AesCryptFromStreamExampleUsage` holds only `Program.cs` and its own `GlobalUsings.cs`.
 
+Layout inside `src/AesCryptFromStreamExample.Tests`:
+
+- `AesCryptorTests.cs`: the roundtrip, the appended `.aes` extension, overwriting an existing file,
+  the empty list, the written file format version, a wrong password, a missing file and the legacy
+  file.
+- `XmlServiceTests.cs`: the root element, the `utf-16` declaration, the serialize and import
+  roundtrip, an empty root element and broken XML.
+- `TestDataProvider.cs`: the password and the two `DbConnection`s that both test classes use. They
+  are the same values the demo project writes, which is what makes the legacy file comparable.
+- `TestData/LegacyFormat.txt.aes`: a file encrypted by version 1.0.8.0, copied to the output
+  directory with `CopyToOutputDirectory=Always`. It is binary, `.gitattributes` marks `*.aes` as
+  `binary` so that git never normalizes the `0x0A` bytes in it. Do not regenerate it, that would
+  defeat its purpose.
+- `GlobalUsings.cs`: all usings of the test project.
+
 Repository root: `Readme.md` (the only user documentation, with the usage sample), `Changelog.md`,
 `License.txt` (MIT), `.editorconfig` and `.gitattributes`. There is no `Updating.md`, no
 `HowToUse.md` and no screenshots.
@@ -40,11 +57,15 @@ Repository root: `Readme.md` (the only user documentation, with the usage sample
 dotnet build src/AesCryptFromStreamExample.sln
 ```
 
-- Single target framework `net10.0` in both projects, no multi-targeting, no
+```powershell
+dotnet test src/AesCryptFromStreamExample.sln
+```
+
+- Single target framework `net10.0` in all three projects, no multi-targeting, no
   `RuntimeIdentifiers`. Nothing in the code is Windows specific, but the demo project is `WinExe`.
-- All build properties live directly in the two `.csproj` files and are duplicated there. There is
+- All build properties live directly in the three `.csproj` files and are duplicated there. There is
   **no** `Directory.Build.props` in this repository.
-- `TreatWarningsAsErrors` is enabled in both projects, so every warning breaks the build, NuGet
+- `TreatWarningsAsErrors` is enabled in all projects, so every warning breaks the build, NuGet
   warnings (`NU****`) from restore included. A clean build reports zero warnings, keep it that way.
 - `NU1803` (HTTP source usage during restore) is the one warning suppressed via `NoWarn`. Fix
   warnings instead of extending that list. `NuGetAudit` and `NuGetAuditMode=all` are on, so a
@@ -54,9 +75,14 @@ dotnet build src/AesCryptFromStreamExample.sln
 - Restore needs nuget.org. If a private feed is configured globally on the machine and answers 404
   for public packages, restore fails with `NU1301`. Then build with an explicit source:
   `dotnet build src/AesCryptFromStreamExample.sln --source https://api.nuget.org/v3/index.json`.
-- **There are no tests in this repository.** Never claim a test run happened. Verification means a
-  clean build plus running the demo project and checking that `Test.txt.aes` appears next to the
-  executable and that the decrypted list contains both connections again.
+- Tests are MSTest, in the single test project `src/AesCryptFromStreamExample.Tests`, which follows
+  the same package set as the sibling repositories: `Microsoft.NET.Test.Sdk`, `MSTest.TestAdapter`,
+  `MSTest.TestFramework`, `coverlet.collector` and `GitVersion.MsBuild`. `dotnet test` runs 13 tests,
+  they need no network and no fixture outside the repository. Each test of `AesCryptorTests` writes
+  into its own directory below `Path.GetTempPath()` and deletes it afterwards, so a test run leaves
+  the working tree untouched. Never claim a test run happened without running it.
+- Beyond the tests, a behaviour change is verified by running the demo project and checking that
+  `Test.txt.aes` appears next to the executable.
 
 ## Code conventions
 
@@ -126,8 +152,10 @@ Do not silently "clean up" these, they are existing behaviour:
   configured outside of this repository. There is no `.github` folder and no pipeline file here.
 - **`src/AesCryptFromStreamExample.sln.DotSettings`** is tracked and holds nothing but a ReSharper
   user dictionary (`asdf`, `Cryptor`, `Datatypes`, `H_00E4mmer`). Leave it alone.
-- **`.gitattributes` sets `* text=auto`** and has every other rule commented out. Binary test data
-  needs an explicit rule, otherwise git decides by heuristic whether to normalize line endings.
+- **`.gitattributes` sets `* text=auto`**, every rule of the Visual Studio template below it is
+  commented out, and `*.aes binary` was added on top. Without that rule git would decide by
+  heuristic whether the encrypted test file gets its line endings normalized. Any further binary
+  file needs its own rule.
 
 ## Releasing
 

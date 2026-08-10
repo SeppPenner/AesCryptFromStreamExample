@@ -45,6 +45,14 @@
 #*.gif   binary
 
 ###############################################################################
+# behavior for encrypted files
+#
+# The encrypted test data of the test project must never be normalized, it
+# contains 0x0A bytes that are not line endings.
+###############################################################################
+*.aes   binary
+
+###############################################################################
 # diff behavior for common document formats
 # 
 # Convert binary document formats to text before diffing them. This feature
