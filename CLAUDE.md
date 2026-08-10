@@ -114,10 +114,11 @@ Do not silently "clean up" these, they are existing behaviour:
 - **`GetEncryptedFileName` appends `.aes`.** Callers pass `Test.txt` and get `Test.txt.aes`. The
   file name that reaches `File.WriteAllBytes` and `File.ReadAllBytes` is always the extended one,
   the plain name never touches the disk.
-- **`Dispose` does nothing.** `AesCryptor` and `XmlService` implement `IDisposable` and their
-  `Dispose` only calls `GC.SuppressFinalize(this)`, although neither class has a finalizer or an
-  unmanaged resource. The interfaces are part of the public API and the Readme sample uses `using`,
-  so the interfaces stay.
+- **`IDisposable` without anything to release.** Neither `AesCryptor` nor `XmlService` has a
+  finalizer or an unmanaged resource, so their `Dispose` has nothing of its own to free. The
+  interfaces are still part of the public API and the Readme sample uses `using`, so they stay.
+  `AesCryptor.Dispose` passes the call on to its `IXmlService` and both keep the
+  `GC.SuppressFinalize(this)` call that `CA1816` asks for.
 - **The demo prints nothing.** `AesCryptFromStreamExampleUsage` is a `WinExe` whose `Main` has no
   console output, and `databaseConnectionsLoaded` is assigned but never used. Judge a run by the
   written file, not by stdout.

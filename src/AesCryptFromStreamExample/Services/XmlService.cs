@@ -26,7 +26,7 @@ public class XmlService : IXmlService
     /// <seealso cref="IXmlService"/>
     public string SerializeToString(object myObject, XmlRootAttribute root)
     {
-        var stringWriter = new StringWriter();
+        using var stringWriter = new StringWriter();
         var serializer = new XmlSerializer(myObject.GetType(), root);
         serializer.Serialize(stringWriter, myObject);
         return stringWriter.ToString();
@@ -41,8 +41,9 @@ public class XmlService : IXmlService
     /// <seealso cref="IXmlService"/>
     public List<DbConnection> ImportDbConnectionsFromString(string xmlString)
     {
+        using var stringReader = new StringReader(xmlString);
         var xmlSerializer = new XmlSerializer(typeof(DbConnections));
-        var databaseConnections = (DbConnections?)xmlSerializer.Deserialize(new StringReader(xmlString));
+        var databaseConnections = (DbConnections?)xmlSerializer.Deserialize(stringReader);
         return databaseConnections?.Items.ToList() ?? new List<DbConnection>();
     }
 

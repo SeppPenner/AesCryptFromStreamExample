@@ -28,6 +28,7 @@ public class AesCryptor : IAesCryptor
     /// <seealso cref="IDisposable"/>
     public void Dispose()
     {
+        this.xmlService.Dispose();
         GC.SuppressFinalize(this);
     }
 
