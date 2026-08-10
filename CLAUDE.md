@@ -1,0 +1,150 @@
+# Project rules for Claude
+
+## What this is
+
+AesCryptFromStreamExample is a small example library that serializes data structures to an XML
+string, encrypts that string with the AES Crypt file format and writes it to a file, and reads it
+back the same way. The encryption itself is not implemented here, it comes from the NuGet package
+[SharpAESCrypt.dll](https://www.nuget.org/packages/SharpAESCrypt.dll/). The repository is a code
+example, it is **not** published as a NuGet package: no `GeneratePackageOnBuild`, no push script,
+no installer. Consumers copy the classes or reference the project.
+
+One solution `src/AesCryptFromStreamExample.sln` with exactly two projects:
+
+- `src/AesCryptFromStreamExample/AesCryptFromStreamExample.csproj`, `OutputType` `Library`, the
+  actual code.
+- `src/AesCryptFromStreamExampleUsage/AesCryptFromStreamExampleUsage.csproj`, `OutputType`
+  `WinExe`, `StartupObject` `AesCryptFromStreamExampleUsage.Program`, a demo that encrypts two
+  `DbConnection` objects to `Test.txt.aes` and decrypts them again.
+
+Layout inside `src/AesCryptFromStreamExample`:
+
+- `AesCryptor.cs` plus `IAesCryptor.cs`: the public entry point. `EncryptDbConnectionsToFile`
+  serializes, encrypts and writes, `DecryptFileToDatabaseConnections` reads, decrypts and
+  deserializes. The private helpers `EncryptData`, `DecryptData`, `DeleteFileIfExists` and
+  `GetEncryptedFileName` do one thing each, keep new logic in that shape.
+- `Services/XmlService.cs` plus `Services/IXmlService.cs`: `XmlSerializer` wrapper.
+- `Datatypes/DbConnection.cs`: the payload type. `Datatypes/DbConnections.cs`: a wrapper that only
+  exists so that a list can be deserialized under the XML root element `DbConnections`.
+- `GlobalUsings.cs`: all usings of the project, including the alias `Crypt`.
+
+`src/AesCryptFromStreamExampleUsage` holds only `Program.cs` and its own `GlobalUsings.cs`.
+
+Repository root: `Readme.md` (the only user documentation, with the usage sample), `Changelog.md`,
+`License.txt` (MIT), `.editorconfig` and `.gitattributes`. There is no `Updating.md`, no
+`HowToUse.md` and no screenshots.
+
+## Build
+
+```powershell
+dotnet build src/AesCryptFromStreamExample.sln
+```
+
+- Single target framework `net9.0` in both projects, no multi-targeting, no
+  `RuntimeIdentifiers`. Nothing in the code is Windows specific, but the demo project is `WinExe`.
+- All build properties live directly in the two `.csproj` files and are duplicated there. There is
+  **no** `Directory.Build.props` in this repository.
+- `TreatWarningsAsErrors` is enabled in both projects, so every warning breaks the build, NuGet
+  warnings (`NU****`) from restore included. A clean build reports zero warnings, keep it that way.
+- `NU1803` (HTTP source usage during restore) is the one warning suppressed via `NoWarn`. Fix
+  warnings instead of extending that list. `NuGetAudit` and `NuGetAuditMode=all` are on, so a
+  vulnerable transitive package fails the build too.
+- Versions come from GitVersion.MsBuild out of the git tags, for example `1.0.9-1` for the first
+  commit after tag `1.0.8`. Never edit a version property or an assembly version by hand.
+- Restore needs nuget.org. If a private feed is configured globally on the machine and answers 404
+  for public packages, restore fails with `NU1301`. Then build with an explicit source:
+  `dotnet build src/AesCryptFromStreamExample.sln --source https://api.nuget.org/v3/index.json`.
+- **There are no tests in this repository.** Never claim a test run happened. Verification means a
+  clean build plus running the demo project and checking that `Test.txt.aes` appears next to the
+  executable and that the decrypted list contains both connections again.
+
+## Code conventions
+
+Follow the surrounding code, it is consistent throughout every file:
+
+- File header comment block with `<copyright file="..." company="Hämmer Electronics">` and a
+  `<summary>`, then the file-scoped namespace.
+- XML doc comments on every type and every member, private members included, no exceptions.
+  Implementations of an interface member additionally carry `<inheritdoc cref="..."/>` and
+  `<seealso cref="..."/>` pointing at that interface.
+- `Nullable`, `ImplicitUsings` and `LangVersion latest` are enabled.
+- New `using` directives go into the `GlobalUsings.cs` of the respective project, inside the
+  existing `#pragma warning disable IDE0065` block, never at the top of a file. The editorconfig
+  requires usings inside the namespace (`csharp_using_directive_placement=inside_namespace:warning`),
+  which global usings cannot satisfy, that is what the pragma is for. Do not add other pragmas. The
+  comment text in that block is German because Visual Studio generated it, leave it alone.
+- Fields, properties, methods and events are always accessed with `this.` qualification
+  (`dotnet_style_qualification_for_*` at severity `warning`).
+- `src/.editorconfig` also enforces braces everywhere, no multiple blank lines, four spaces, CRLF,
+  UTF-8, file scoped namespaces, `System` usings sorted first and `IDE0005` as warning. Analyzer
+  warnings are fixed, not silenced.
+
+## Known quirks
+
+Do not silently "clean up" these, they are existing behaviour:
+
+- **The `Crypt` alias.** The package `SharpAESCrypt.dll` contains the class `SharpAESCrypt` inside
+  the namespace `SharpAESCrypt`, so the type has to be written as `SharpAESCrypt.SharpAESCrypt`.
+  `GlobalUsings.cs` therefore aliases it: `global using Crypt = SharpAESCrypt.SharpAESCrypt;`. The
+  call sites in `AesCryptor.cs` use `Crypt.Encrypt` and `Crypt.Decrypt`.
+- **UTF-32 payload, `utf-16` declaration.** `EncryptData` converts the XML string with
+  `Encoding.UTF32`, while `XmlSerializer` writing into a `StringWriter` puts
+  `<?xml version="1.0" encoding="utf-16"?>` into that very string. The declaration therefore lies
+  about the encoding of the bytes. The roundtrip works only because `DecryptData` uses
+  `Encoding.UTF32` as well, and deserialization goes through a `StringReader`, which ignores the
+  declaration. Switching to UTF-8 would make every file written by an earlier version unreadable.
+- **Asymmetric serialization.** Writing serializes a `List<DbConnection>` with
+  `new XmlRootAttribute("DbConnections")`, reading deserializes the wrapper type `DbConnections`
+  with `[XmlRoot("DbConnections")]` and `[XmlElement("DbConnection")]`. Both sides agree on the
+  element names, but they use different types to get there. Changing one side alone breaks the file
+  format.
+- **`GetEncryptedFileName` appends `.aes`.** Callers pass `Test.txt` and get `Test.txt.aes`. The
+  file name that reaches `File.WriteAllBytes` and `File.ReadAllBytes` is always the extended one,
+  the plain name never touches the disk.
+- **`Dispose` does nothing.** `AesCryptor` and `XmlService` implement `IDisposable` and their
+  `Dispose` only calls `GC.SuppressFinalize(this)`, although neither class has a finalizer or an
+  unmanaged resource. The interfaces are part of the public API and the Readme sample uses `using`,
+  so the interfaces stay.
+- **The demo prints nothing.** `AesCryptFromStreamExampleUsage` is a `WinExe` whose `Main` has no
+  console output, and `databaseConnectionsLoaded` is assigned but never used. Judge a run by the
+  written file, not by stdout.
+- **AppVeyor badge without CI in the repository.** `Readme.md` links an AppVeyor build that is
+  configured outside of this repository. There is no `.github` folder and no pipeline file here.
+- **`src/AesCryptFromStreamExample.sln.DotSettings`** is tracked and holds nothing but a ReSharper
+  user dictionary (`asdf`, `Cryptor`, `Datatypes`, `H_00E4mmer`). Leave it alone.
+- **`.gitattributes` sets `* text=auto`** and has every other rule commented out. Binary test data
+  needs an explicit rule, otherwise git decides by heuristic whether to normalize line endings.
+
+## Releasing
+
+1. Make the change.
+2. Add an entry at the top of `Changelog.md` in the existing format:
+   `* **Version 1.0.9.0 (2026-08-10)** : Short description.`
+3. Commit that.
+4. Tag the commit with the plain version number, no `v` prefix (`1.0.8`, `1.0.7`, ...). The existing
+   tags are lightweight tags, create new ones the same way.
+5. Push the commits and the tag.
+
+The version in the `Changelog.md` has four parts (`1.0.9.0`), the tag has three (`1.0.9`).
+GitVersion turns the tag into the assembly version, so an untagged commit produces something like
+`1.0.9-1+Branch.master.Sha...`. There is no installer to build and no package to push, so the
+release ends with the push.
+
+## Git
+
+- **Never amend a commit.** No `git commit --amend`, not for a typo in the message, not to add a
+  forgotten file, not even when the commit is still local. Write a follow-up commit instead. The
+  release versions come from tags on exact commits, an amended commit leaves its tag pointing at a
+  commit that no longer exists in the branch.
+
+## Writing style
+
+- Commit messages are written **in English only**: short, precise subject line, explanatory body
+  when needed.
+- Code comments and comments in project files such as `.csproj` are **always English**, regardless
+  of the language used in the conversation.
+- **No em dashes or en dashes** (`—`, `–`), neither in prose, commit messages, code comments nor
+  documentation. Use a regular hyphen, comma, colon, parentheses or a separate sentence.
+- German texts (documentation, chat replies) always use real umlauts and ß, never ASCII
+  transliterations such as `ae`, `oe`, `ue` or `ss`. Identifiers, file names and configuration keys
+  stay unchanged where umlauts are technically undesirable.
