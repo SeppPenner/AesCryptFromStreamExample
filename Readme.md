@@ -41,7 +41,11 @@ private void Test()
 ```
 
 ## Additional information
-This example only works with the AESCrypt library from [NuGet](https://www.nuget.org/packages/SharpAESCrypt.dll/).
+This example only works with the AESCrypt library from [NuGet](https://www.nuget.org/packages/SharpAESCrypt/).
+
+Since version 1.0.9.0 the encrypted files are written in AES Crypt file format version 3, which the
+library uses by default. Files written by version 1.0.8.0 and earlier use format version 2 and can
+still be read, the other way round does not work.
 
 You can easily customize the services when changing the [DbConnection](https://github.com/SeppPenner/AesCryptFromStreamExample/blob/master/src/AesCryptFromStreamExample/Datatypes/DbConnection.cs) class, the `XmlRootAttribute("DbConnections")`
 in the [AESCryptor](https://github.com/SeppPenner/AesCryptFromStreamExample/blob/master/src/AesCryptFromStreamExample/AesCryptor.cs) class and the [DbConnections](https://github.com/SeppPenner/AesCryptFromStreamExample/blob/master/src/AesCryptFromStreamExample/Datatypes/DbConnections.cs) class (Especially the `[XmlRoot("DbConnections")]`) to anything else

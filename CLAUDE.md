@@ -5,7 +5,7 @@
 AesCryptFromStreamExample is a small example library that serializes data structures to an XML
 string, encrypts that string with the AES Crypt file format and writes it to a file, and reads it
 back the same way. The encryption itself is not implemented here, it comes from the NuGet package
-[SharpAESCrypt.dll](https://www.nuget.org/packages/SharpAESCrypt.dll/). The repository is a code
+[SharpAESCrypt](https://www.nuget.org/packages/SharpAESCrypt/). The repository is a code
 example, it is **not** published as a NuGet package: no `GeneratePackageOnBuild`, no push script,
 no installer. Consumers copy the classes or reference the project.
 
@@ -40,7 +40,7 @@ Repository root: `Readme.md` (the only user documentation, with the usage sample
 dotnet build src/AesCryptFromStreamExample.sln
 ```
 
-- Single target framework `net9.0` in both projects, no multi-targeting, no
+- Single target framework `net10.0` in both projects, no multi-targeting, no
   `RuntimeIdentifiers`. Nothing in the code is Windows specific, but the demo project is `WinExe`.
 - All build properties live directly in the two `.csproj` files and are duplicated there. There is
   **no** `Directory.Build.props` in this repository.
@@ -83,10 +83,23 @@ Follow the surrounding code, it is consistent throughout every file:
 
 Do not silently "clean up" these, they are existing behaviour:
 
-- **The `Crypt` alias.** The package `SharpAESCrypt.dll` contains the class `SharpAESCrypt` inside
-  the namespace `SharpAESCrypt`, so the type has to be written as `SharpAESCrypt.SharpAESCrypt`.
-  `GlobalUsings.cs` therefore aliases it: `global using Crypt = SharpAESCrypt.SharpAESCrypt;`. The
-  call sites in `AesCryptor.cs` use `Crypt.Encrypt` and `Crypt.Decrypt`.
+- **The `Crypt` alias.** `GlobalUsings.cs` aliases the static entry point of the encryption library:
+  `global using Crypt = SharpAESCrypt.AESCrypt;`. The call sites in `AesCryptor.cs` use
+  `Crypt.Encrypt` and `Crypt.Decrypt`, so the library can be swapped in exactly one line. The alias
+  was originally needed because the old package `SharpAESCrypt.dll` named its class like its
+  namespace (`SharpAESCrypt.SharpAESCrypt`), it is kept because it still earns its place.
+- **The package id changed, the old one is dead.** Up to version 1.0.8.0 this repository referenced
+  `SharpAESCrypt.dll`, whose last release 1.3.4 is from 2019. The maintained continuation by the
+  same author is the package id `SharpAESCrypt`, which is referenced since version 1.0.9.0. Do not
+  "restore" the old id, `dotnet list package --outdated` cannot see the switch because both ids look
+  up to date on their own.
+- **File format version 3 is not readable by version 1.0.8.0.** `EncryptionOptions.FileVersion`
+  defaults to `3` with 300000 KDF iterations, and `AesCryptor` passes no options, so new files are
+  written in format 3. Reading is backwards compatible, a file written by 1.0.8.0 in format 2 is
+  decrypted without a hint. The other direction fails with
+  `InvalidDataException: Unsuported file version: 3`. Passing
+  `new EncryptionOptions(FileVersion: 2)` would restore the old format at the price of the weaker
+  key derivation.
 - **UTF-32 payload, `utf-16` declaration.** `EncryptData` converts the XML string with
   `Encoding.UTF32`, while `XmlSerializer` writing into a `StringWriter` puts
   `<?xml version="1.0" encoding="utf-16"?>` into that very string. The declaration therefore lies
