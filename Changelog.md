@@ -1,6 +1,5 @@
 # Change history
 
-* **Version 1.0.11.0 (2026-12-18)** : Updated the NuGet packages and added Net 11.0 as a target framework.
 * **Version 1.0.10.0 (2026-12-18)** : Updated the NuGet packages and added Net 11.0 as a target framework.
 * **Version 1.0.9.0 (2026-08-10)** : Updated Nuget packages, moved to Net10.0, replaced the unmaintained SharpAESCrypt.dll package with SharpAESCrypt, added a MSTest test project, fixed the readme.
 * **Version 1.0.8.0 (2025-01-05)** : Updated Nuget packages, added audit mode, moved to Net9.0.
